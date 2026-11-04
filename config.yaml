@@ -1,0 +1,57 @@
+niche: "motivational facts"
+language: "Hindi"
+script:
+  min_words: 80
+  max_words: 110
+video:
+  width: 1080
+  height: 1920
+  fps: 30
+  clip_duration: [3, 5]
+  trailing_seconds: 0.5
+  max_seconds: 60
+schedule:
+  shorts_per_day: 2
+  times:
+    - "10:00"
+    - "18:00"
+  timezone: "Asia/Kolkata"
+youtube:
+  privacy: "private"
+  category_id: "22"
+  self_declared_made_for_kids: false
+review_mode: true
+voice:
+  provider: "edge"
+  edge_voice: "hi-IN-MadhurNeural"
+  elevenlabs_voice_id: ""
+footage:
+  clips_per_keyword: 2
+  orientation: "portrait"
+captions:
+  font: "Noto Sans Devanagari"
+  words_per_caption: 4
+music:
+  volume: 0.1
+quota:
+  daily_budget: 10000
+  upload_cost: 1600
+  block_threshold: 9000
+history:
+  similarity_threshold: 0.75
+  path: "data/history.json"
+logging:
+  level: "INFO"
+  file: "logs/agent.log"
+llm:
+  provider: "gemini"
+  model_env: "GEMINI_MODEL"
+  default_model: "gemini-3.8-flash"
+  max_retries: 3
+claude:
+  model_env: "CLAUDE_MODEL"
+  default_model: "claude-sonnet-5-5"
+  max_retries: 3
+pexels:
+  max_retries: 3
+  clips_needed_buffer: 1.5
