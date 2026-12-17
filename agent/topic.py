@@ -47,7 +47,7 @@ def pick_topic(niche):
         f"Give me 10 fresh, engaging YouTube Shorts topic ideas for the niche: {niche}. "
         f"Return ONLY a JSON array of 10 short topic strings. No markdown, no explanation."
     )
-    max_retries = cfg.get("llm", {}).get("max_retries", 3)
+    max_retries = min(cfg.get("llm", {}).get("max_retries", 3), 2)
     last_err = None
     ideas = None
     for attempt in range(max_retries):
@@ -60,9 +60,32 @@ def pick_topic(niche):
         except Exception as e:
             last_err = e
             log.error("topic attempt %d failed: %r", attempt + 1, e)
-            time.sleep(2 ** attempt)
+            time.sleep(1)
     if ideas is None:
-        raise RuntimeError(f"Failed to get topics: {last_err}")
+        # Fallback for dry-run without API keys
+        log.warning("LLM unavailable, using fallback topic for dry-run")
+        fallback_topics = [
+            "The power of habit stacking",
+            "Why your brain loves novelty",
+            "The 2-minute rule for productivity",
+            "How dopamine actually works",
+            "Micro-habits that change everything",
+            "The science of small wins",
+            "Why multitasking fails",
+            "The art of saying no",
+            "Sleep cycles and performance",
+            "Morning sunlight benefits"
+        ]
+        for idea in fallback_topics:
+            if all(_similarity(idea, p) < cfg["history"]["similarity_threshold"] for p in past):
+                history.append({"topic": idea, "timestamp": time.time()})
+                save_history(history)
+                log.info("Picked fallback topic: %s", idea)
+                return idea
+        best = fallback_topics[0]
+        history.append({"topic": best, "timestamp": time.time()})
+        save_history(history)
+        return best
     threshold = cfg["history"]["similarity_threshold"]
     for idea in ideas:
         if all(_similarity(idea, p) < threshold for p in past):

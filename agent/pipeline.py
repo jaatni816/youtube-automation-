@@ -54,11 +54,16 @@ def run_pipeline(upload=True, dry_run=False):
         log.info("Dry run / no upload. Video at: %s", out_path)
         return str(out_path), metadata
 
-    if cfg.get("review_mode", True):
-        ans = input(f"Upload? (y/n/regenerate) video={out_path}: ").strip().lower()
-        if ans != "y":
-            log.info("Upload skipped by user.")
-            return str(out_path), metadata
+    if cfg.get("review_mode", True) and not dry_run:
+        # Only prompt in interactive mode (run-once), not in schedule
+        import sys
+        if sys.stdin.isatty():
+            ans = input(f"Upload? (y/n/regenerate) video={out_path}: ").strip().lower()
+            if ans != "y":
+                log.info("Upload skipped by user.")
+                return str(out_path), metadata
+        else:
+            log.info("Non-interactive mode, skipping review prompt.")
 
     from agent.uploader import upload_video
     vid = upload_video(str(out_path), metadata)

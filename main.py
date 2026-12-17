@@ -12,6 +12,8 @@ log = setup_logging(cfg)
 
 def main():
     check_ffmpeg()
+    from agent.utils import check_imagemagick
+    check_imagemagick()
     parser = argparse.ArgumentParser(description="YouTube Shorts Auto-Creator Agent")
     sub = parser.add_subparsers(dest="cmd")
     sub.add_parser("run-once")

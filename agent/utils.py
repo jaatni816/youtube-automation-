@@ -22,7 +22,16 @@ def setup_logging(config):
     level = getattr(logging, config.get("logging", {}).get("level", "INFO"))
     log_file = ROOT / config.get("logging", {}).get("file", "logs/agent.log")
     log_file.parent.mkdir(parents=True, exist_ok=True)
-    handlers = [logging.StreamHandler(sys.stdout), logging.FileHandler(log_file, encoding="utf-8")]
+    handlers = [
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler(log_file, encoding="utf-8"),
+    ]
+    for h in handlers:
+        if isinstance(h, logging.StreamHandler):
+            try:
+                h.stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     logging.basicConfig(level=level, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", handlers=handlers)
     return logging.getLogger("shorts-agent")
 
@@ -45,6 +54,23 @@ def check_ffmpeg():
         print("  Mac: brew install ffmpeg")
         print("  Linux: sudo apt install ffmpeg")
         sys.exit(1)
+
+
+def check_imagemagick():
+    """Check if ImageMagick is available for TextClip."""
+    if shutil.which("magick") is not None or shutil.which("convert") is not None:
+        return True
+    try:
+        import imageio.plugins.imagemagick
+        return True
+    except Exception:
+        pass
+    print("WARNING: ImageMagick not found. TextClip may fail.")
+    print("Install:")
+    print("  Windows: winget install ImageMagick.ImageMagick  OR  choco install imagemagick")
+    print("  Mac: brew install imagemagick")
+    print("  Linux: sudo apt install imagemagick")
+    return False
 
 
 def ensure_dirs():

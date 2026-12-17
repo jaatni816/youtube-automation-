@@ -54,17 +54,13 @@ def assemble(fottage_clips, audio_path, captions, out_path):
     # build footage sequence
     clips = []
     total = 0
-    used = set()
     clip_len_target = 4
     idx = 0
     pool = list(fottage_clips)
     random.shuffle(pool)
-    while total < target and pool:
+    while total < target:
         c = pool[idx % len(pool)]
         idx += 1
-        if c["path"] in used:
-            continue
-        used.add(c["path"])
         try:
             vc = VideoFileClip(c["path"])
         except Exception as e:
@@ -78,8 +74,6 @@ def assemble(fottage_clips, audio_path, captions, out_path):
         vc = vc.subclip(0, dur).set_fps(FPS)
         clips.append(vc)
         total += dur
-        if len(used) >= len(pool):
-            break
 
     if not clips:
         raise RuntimeError("No usable video clips")
