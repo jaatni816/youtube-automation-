@@ -11,13 +11,12 @@ log = logging.getLogger("shorts-agent.footage")
 
 
 def _create_test_clip(out_dir, idx, duration=4):
-    """Create a simple test clip for dry-run when no Pexels API key."""
+    """Create a simple test clip for dry-run when no Pixabay API key."""
     try:
         from moviepy.editor import ColorClip
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         dst = out_dir / f"test_clip_{idx}.mp4"
-        # Create a simple color clip (vertical 1080x1920)
         colors = [(255, 100, 100), (100, 255, 100), (100, 100, 255), (255, 255, 100), (255, 100, 255)]
         color = colors[idx % len(colors)]
         clip = ColorClip(size=(1080, 1920), color=color, duration=duration)
@@ -29,23 +28,22 @@ def _create_test_clip(out_dir, idx, duration=4):
         return None
 
 
-def search_pexels(keyword, per_page=5):
+def search_pixabay(keyword, per_page=5):
     cfg = load_config()
-    api_key = get_env("PEXELS_API_KEY", required=False)
+    api_key = get_env("PIXABAY_API_KEY", required=False)
     if not api_key:
-        log.info("No PEXELS_API_KEY, skipping Pexels search")
+        log.info("No PIXABAY_API_KEY, skipping Pixabay search")
         return []
-    url = "https://api.pexels.com/videos/search"
-    params = {"query": keyword, "orientation": "portrait", "per_page": per_page, "size": "medium"}
-    headers = {"Authorization": api_key}
-    max_retries = min(cfg["pexels"].get("max_retries", 3), 2)
+    url = "https://pixabay.com/api/videos/"
+    params = {"key": api_key, "q": keyword, "per_page": per_page, "orientation": "portrait", "safesearch": "true"}
+    max_retries = min(cfg.get("pixabay", {}).get("max_retries", 3), 2)
     for attempt in range(max_retries):
         try:
-            r = requests.get(url, params=params, headers=headers, timeout=15)
+            r = requests.get(url, params=params, timeout=15)
             r.raise_for_status()
-            return r.json().get("videos", [])
+            return r.json().get("hits", [])
         except Exception as e:
-            log.warning("pexels search attempt %d failed: %s", attempt + 1, e)
+            log.warning("pixabay search attempt %d failed: %s", attempt + 1, e)
             if attempt < max_retries - 1:
                 time.sleep(1)
     return []
@@ -54,14 +52,26 @@ def search_pexels(keyword, per_page=5):
 def download_clip(video_obj, out_dir):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    # pick portrait file with highest resolution under reasonable size
-    files = video_obj.get("video_files", [])
-    portrait = [f for f in files if f.get("width", 0) < f.get("height", 0) or f.get("height", 0) > f.get("width", 0)]
-    if not portrait:
-        portrait = files
-    # choose highest height
-    chosen = max(portrait, key=lambda f: f.get("height", 0))
-    url = chosen["link"]
+    # Pixabay video_obj has 'videos' dict with quality options (tiny, small, medium, large)
+    videos = video_obj.get("videos", {})
+    # Prefer medium, then small, then large, then tiny for portrait mobile-friendly size
+    quality_order = ["medium", "small", "large", "tiny"]
+    chosen = None
+    for q in quality_order:
+        if q in videos:
+            v = videos[q]
+            if v.get("width", 0) < v.get("height", 0) or v.get("height", 0) > v.get("width", 0):
+                chosen = v
+                break
+    if not chosen:
+        # fallback: any available quality
+        for q in quality_order:
+            if q in videos:
+                chosen = videos[q]
+                break
+    if not chosen:
+        raise RuntimeError("No video files available in Pixabay result")
+    url = chosen["url"]
     dst = out_dir / f"clip_{video_obj['id']}.mp4"
     if dst.exists():
         return str(dst)
@@ -77,7 +87,7 @@ def fetch_footage(keywords, total_duration, temp_dir):
     cfg = load_config()
     temp_dir = Path(temp_dir)
     temp_dir.mkdir(parents=True, exist_ok=True)
-    buffer = cfg["pexels"].get("clips_needed_buffer", 1.5)
+    buffer = cfg.get("pixabay", {}).get("clips_needed_buffer", 1.5)
     needed = total_duration * buffer
     collected = []
     seen_ids = set()
@@ -85,7 +95,7 @@ def fetch_footage(keywords, total_duration, temp_dir):
     for kw in keywords:
         if sum(c.get("duration", clip_len) for c in collected) >= needed:
             break
-        videos = search_pexels(kw, per_page=cfg["footage"].get("clips_per_keyword", 2) * 2)
+        videos = search_pixabay(kw, per_page=cfg["footage"].get("clips_per_keyword", 2) * 2)
         for v in videos:
             if v["id"] in seen_ids:
                 continue
@@ -100,12 +110,13 @@ def fetch_footage(keywords, total_duration, temp_dir):
                 log.warning("download failed: %s", e)
     if not collected:
         # Fallback: create test clips for dry-run
-        log.info("No footage from Pexels, creating test clips for dry-run")
-        for i in range(int(needed / clip_len) + 2):
-            path = _create_test_clip(temp_dir, i, clip_len)
+        log.info("No footage from Pixabay, creating test clips for dry-run")
+        test_clip_dur = 10  # longer clips = fewer to encode
+        for i in range(int(needed / test_clip_dur) + 2):
+            path = _create_test_clip(temp_dir, i, test_clip_dur)
             if path:
-                collected.append({"path": path, "duration": clip_len, "id": f"test_{i}"})
+                collected.append({"path": path, "duration": test_clip_dur, "id": f"test_{i}"})
     if not collected:
-        raise RuntimeError("No footage collected from Pexels and test clip creation failed")
+        raise RuntimeError("No footage collected from Pixabay and test clip creation failed")
     log.info("Collected %d clips", len(collected))
     return collected

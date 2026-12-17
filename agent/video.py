@@ -5,11 +5,13 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
 from moviepy.editor import (
-    VideoFileClip, AudioFileClip, TextClip, CompositeVideoClip,
+    VideoFileClip, AudioFileClip, ImageClip, CompositeVideoClip,
     concatenate_videoclips, ColorClip, afx,
 )
-from PIL import Image
 
 from agent.utils import load_config, ROOT
 from agent.captions import transcribe
@@ -40,6 +42,56 @@ def _resize_crop(clip, w, h):
     x1 = x_center - w / 2
     y1 = y_center - h / 2
     return clip.crop(x1=x1, y1=y1, x2=x1 + w, y2=y1 + h)
+
+
+def _render_caption_image(text, font_path, font_size, stroke_color, stroke_width, max_width):
+    """Render text to a PIL Image using Pillow (no ImageMagick needed)."""
+    try:
+        font = ImageFont.truetype(font_path, font_size)
+    except Exception:
+        font = ImageFont.load_default()
+
+    # Measure text
+    bbox = font.getbbox(text)
+    text_w = bbox[2] - bbox[0]
+    text_h = bbox[3] - bbox[1]
+
+    # Wrap text to fit max_width
+    words = text.split()
+    lines = []
+    current = ""
+    for w in words:
+        test = (current + " " + w).strip()
+        tw = font.getbbox(test)[2] - font.getbbox(test)[0]
+        if tw <= max_width:
+            current = test
+        else:
+            if current:
+                lines.append(current)
+            current = w
+    if current:
+        lines.append(current)
+
+    # Calculate image size
+    line_h = text_h + stroke_width * 2
+    img_h = len(lines) * line_h + stroke_width * 2
+    img_w = max_width + stroke_width * 4
+
+    img = Image.new("RGBA", (img_w, img_h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    y = stroke_width
+    for line in lines:
+        # Draw stroke (black outline)
+        for dx in range(-stroke_width, stroke_width + 1):
+            for dy in range(-stroke_width, stroke_width + 1):
+                if dx != 0 or dy != 0:
+                    draw.text((stroke_width + dx, y + dy), line, font=font, fill=stroke_color)
+        # Draw main text (white)
+        draw.text((stroke_width, y), line, font=font, fill="white")
+        y += line_h
+
+    return img
 
 
 def assemble(fottage_clips, audio_path, captions, out_path):
@@ -110,19 +162,22 @@ def assemble(fottage_clips, audio_path, captions, out_path):
     else:
         log.warning("No music tracks in assets/music/; skipping music.")
 
-    # captions
-    font = _find_font()
+    # captions using Pillow (no ImageMagick)
+    font_path = _find_font()
     txt_clips = []
     for cap in captions:
         phrase = " ".join(w["word"] for w in cap["words"])
         try:
-            tc = TextClip(
-                phrase, fontsize=62, font=font, color="white", stroke_color="black",
-                stroke_width=3, method="caption", size=(W - 120, None),
-            ).set_position(("center", H * 0.72)).set_start(cap["start"]).set_end(min(cap["end"], target))
+            img = _render_caption_image(
+                phrase, font_path, font_size=62,
+                stroke_color="black", stroke_width=3,
+                max_width=W - 120,
+            )
+            arr = np.array(img)
+            tc = ImageClip(arr).set_position(("center", H * 0.72)).set_start(cap["start"]).set_end(min(cap["end"], target))
             txt_clips.append(tc)
         except Exception as e:
-            log.warning("text clip failed: %s", e)
+            log.warning("caption clip failed: %s", e)
     if txt_clips:
         video = CompositeVideoClip([video] + txt_clips)
 

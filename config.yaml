@@ -26,6 +26,7 @@ voice:
   edge_voice: "hi-IN-MadhurNeural"
   elevenlabs_voice_id: ""
 footage:
+  provider: "pixabay"
   clips_per_keyword: 2
   orientation: "portrait"
 captions:
@@ -54,8 +55,8 @@ claude:
   max_retries: 3
 groq:
   model_env: "GROQ_MODEL"
-  default_model: "llama-3.1-8b-instant"
+  default_model: "gemma2-9b-it"
   max_retries: 3
-pexels:
+pixabay:
   max_retries: 3
   clips_needed_buffer: 1.5

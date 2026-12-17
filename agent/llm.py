@@ -16,7 +16,7 @@ def _model_name():
     cfg = load_config()
     lcfg = cfg.get("llm", {})
     env_var = lcfg.get("model_env", "GEMINI_MODEL")
-    default = lcfg.get("default_model", "gemini-2.0-flash")
+    default = lcfg.get("default_model", "gemini-3.8-flash")
     return os.getenv(env_var, default)
 
 
@@ -24,13 +24,13 @@ def _groq_model_name():
     cfg = load_config()
     lcfg = cfg.get("groq", {})
     env_var = lcfg.get("model_env", "GROQ_MODEL")
-    default = lcfg.get("default_model", "llama-3.1-8b-instant")
+    default = lcfg.get("default_model", "gemma2-9b-it")
     return os.getenv(env_var, default)
 
 
 def _should_fallback(e):
     msg = str(e)
-    return "503" in msg or "429" in msg or "rate" in msg.lower() or "unavailable" in msg.lower()
+    return "503" in msg or "429" in msg or "rate" in msg.lower() or "unavailable" in msg.lower() or "timeout" in msg.lower() or "Timed out" in msg
 
 
 def call_llm(prompt, max_tokens=1024):
@@ -38,7 +38,7 @@ def call_llm(prompt, max_tokens=1024):
     model = _model_name()
     groq_model = _groq_model_name()
     cfg = load_config()
-    max_retries = min(cfg.get("llm", {}).get("max_retries", 3), 2)
+    max_retries = 2  # Never retry Gemini more than 2 times per call
     last_err = None
 
     # Try primary provider (Gemini first)
@@ -67,13 +67,13 @@ def call_llm(prompt, max_tokens=1024):
         except Exception as e:
             last_err = e
             log.warning("llm attempt %d failed: %s", attempt + 1, repr(e))
-            # Fallback to Groq on 503/429 after 2 failed attempts
+            # Fallback to Groq on 503/429/timeout after 2 failed attempts
             if provider == "gemini" and attempt >= max_retries - 1 and _should_fallback(e):
                 log.info("Falling back to Groq due to %s", repr(e))
                 break
             time.sleep(1)
 
-    # Fallback: try Groq
+    # Fallback: try Groq immediately
     try:
         from groq import Groq
         client = Groq(api_key=get_env("GROQ_API_KEY", required=True))
